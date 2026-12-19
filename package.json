@@ -1,0 +1,19 @@
+{
+  "name": "lokmitra-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp civic complaint bot for BMC (Mumbai) and PMC (Pune): AI triage, ward detection, priority, department and officer routing, SLA tracking.",
+  "type": "module",
+  "main": "src/server/index.js",
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "node --watch src/server/index.js",
+    "test": "node scripts/test-flow.mjs",
+    "reset": "node -e \"require('fs').rmSync('data/db.json',{force:true})\""
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
+    "express": "^4.21.2",
+    "zod": "^3.25.0"
+  }
+}

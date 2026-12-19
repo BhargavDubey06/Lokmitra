@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LokMitra · Admin dashboard</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="dash">
+<header class="top lm">
+  <div class="brand"><img src="/logo.png" alt="" class="logo"><b>LokMitra</b><span class="sub">Admin dashboard · BMC &amp; PMC</span></div>
+  <div class="row"><span id="live" class="chip live">● Live</span><span id="ai" class="chip"></span><span id="today" class="chip"></span></div>
+</header>
+<main class="wrap">
+  <section class="kcards" id="kpis"></section>
+  <section class="kmini" id="kmini"></section>
+  <section class="card filters row">
+    <input id="fq" placeholder="Search ID, keyword or area…">
+    <select id="fcat"><option value="">All categories</option></select>
+    <select id="fstat"><option>Open</option><option>All</option><option>Assigned</option><option>In progress</option><option>Reopened</option><option>Resolved</option></select>
+    <select id="fcity"><option>All cities</option><option>Mumbai</option><option>Pune</option></select>
+    <div class="seg" id="fpri"><button class="on" data-p="">All</button><button data-p="P1">P1</button><button data-p="P2">P2</button><button data-p="P3">P3</button><button data-p="P4">P4</button></div>
+  </section>
+  <section class="grid2">
+    <div class="card qcard">
+      <div class="qhead"><div><h3>Priority &amp; SLA queue</h3><p class="muted small">Past SLA first, then P1 to P4, then shortest time left</p></div><span class="chip" id="count"></span></div>
+      <div id="queue"></div>
+    </div>
+    <div class="side">
+      <div class="card"><h3>Open issues by agency</h3><p class="muted small">Each category is routed to the agency that owns it</p><div id="depts"></div></div>
+      <div class="card"><h3>CPGRAMS mirror (mock adapter)</h3><div id="cp" class="small"></div></div>
+    </div>
+  </section>
+</main>
+<aside id="drawer" hidden><div id="dpanel"></div></aside>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => t ? new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+const EMO = { roads: '🛣️', water: '🚰', drain: '🕳️', waste: '🗑️', light: '💡', health: '🦟', trees: '🌳', encroach: '🚧', other: '📝' };
+let T = [], CFG = {}, openId = null;
+
+async function load() {
+  [T, CFG] = await Promise.all([fetch('/api/tickets').then(r => r.json()), CFG.depts ? CFG : fetch('/api/config').then(r => r.json())]);
+  $('ai').textContent = CFG.ai ? 'AI: Claude' : 'AI: offline rules';
+  render(); renderCp();
+  if (openId) openT(openId, true);
+}
+const isOpen = c => c.status !== 'Resolved';
+const ICON = {
+  total: '<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg>',
+  done: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  sla: '<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Zm0 6v5m0 3v.5"/></svg>'
+};
+const AG_ORDER = ['BMC', 'PMC', 'PWD', 'Adani Electricity', 'BEST', 'Tata Power', 'MSEDCL'];
+function render() {
+  const open = T.filter(isOpen), late = open.filter(c => c.late), risk = open.filter(c => !c.late && c.slaPct > 75), done = T.length - open.length;
+  const wa = T.filter(c => c.channel === 'WhatsApp' && c.assignMs);
+  const avgA = wa.length ? wa.reduce((a, c) => a + c.assignMs, 0) / wa.length / 1000 : 0;
+  const rated = T.filter(c => c.rating);
+  $('kpis').innerHTML = [
+    ['navy', 'Total issues', T.length, 'all wards', ICON.total],
+    ['green', 'Completed (closed)', done, Math.round(done / Math.max(1, T.length) * 100) + '% resolved', ICON.done],
+    ['orange', 'Pending (open)', open.length, open.filter(c => c.pri === 'P1').length + ' P1 critical', ICON.open],
+    ['red', 'SLA breached / at risk', late.length, risk.length + ' at risk', ICON.sla]
+  ].map(([k, l, v, sub, ic]) => `<div class="kc ${k}"><span class="ic">${ic}</span><span class="kl">${l}</span><span class="kv"><strong>${v}</strong> ${esc(sub)}</span></div>`).join('');
+  $('kmini').innerHTML = [['Filed on WhatsApp', T.filter(c => c.channel === 'WhatsApp').length], ['Avg time to assign', avgA ? avgA.toFixed(1) + ' s' : '–'], ['Repeat reports merged', T.reduce((a, c) => a + (c.plus || 0), 0)], ['Citizen rating', rated.length ? (rated.reduce((a, c) => a + c.rating, 0) / rated.length).toFixed(1) + ' / 5' : '–']]
+    .map(([l, v]) => `<div><strong>${esc(v)}</strong><span>${l}</span></div>`).join('');
+  if ($('fcat').options.length < 2) $('fcat').innerHTML += Object.entries(CATN).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+  const cnt = Object.fromEntries(AG_ORDER.map(a => [a, 0])); open.forEach(c => cnt[c.dept] = (cnt[c.dept] || 0) + 1);
+  const lateBy = {}; late.forEach(c => lateBy[c.dept] = (lateBy[c.dept] || 0) + 1);
+  const mx = Math.max(1, ...Object.values(cnt));
+  $('depts').innerHTML = Object.entries(cnt).map(([d, n]) => `<div class="dbar"><div class="lab"><span><b>${esc(d)}</b> <span class="muted small">${esc((CFG.agencies || {})[d] || '')}</span></span><span>${n}${lateBy[d] ? ' · <b class="hot">' + lateBy[d] + ' late</b>' : ''}</span></div><div class="hb"><i class="late" style="width:${(lateBy[d] || 0) / mx * 100}%"></i><i style="width:${(n - (lateBy[d] || 0)) / mx * 100}%"></i></div></div>`).join('');
+  table();
+}
+let PRI = '';
+const CATN = { roads: 'Roads & potholes', water: 'Water supply', drain: 'Drainage & sewerage', waste: 'Garbage & waste', light: 'Streetlights & power', health: 'Mosquitoes & health', trees: 'Trees & gardens', encroach: 'Encroachment', other: 'Other' };
+const short = c => c.slaText.replace(/ \(.*\)$/, '');
+function table() {
+  const city = $('fcity').value, st = $('fstat').value, cat = $('fcat').value, q = $('fq').value.trim().toLowerCase();
+  const F = T.filter(c => (city === 'All cities' || c.city === city) && (st === 'All' || (st === 'Open' ? isOpen(c) : c.status === st)) && (!cat || c.cat === cat) && (!PRI || c.pri === PRI)
+    && (!q || [c.id, c.text, c.en, c.summary, c.ward, c.locality, c.dept, c.unit, c.catName].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (isOpen(b) - isOpen(a)) || (b.late - a.late) || a.pri.localeCompare(b.pri) || (a.deadline - b.deadline));
+  $('count').textContent = F.length + ' tickets';
+  $('queue').innerHTML = F.map(c => `<article class="qi${c.channel === 'WhatsApp' && !c.sample ? ' new' : ''}" tabindex="0" data-id="${esc(c.id)}">
+    <div class="qt"><span class="mono">${esc(c.id)}</span><span class="pill ${c.pri}">${c.pri} · ${c.score}</span><span class="pill st">${esc(c.status.toUpperCase())}${c.esc ? ' · L' + c.esc : ''}</span>
+      <span class="sp"></span>${isOpen(c) ? (c.late ? `<span class="badge red">BREACHED ${esc(short(c).replace(' overdue', ''))}</span>` : `<span class="badge${c.slaPct > 75 ? ' amber' : ''}">${esc(short(c))}</span>`) : `<span class="badge green">RESOLVED${c.rating ? ' · ⭐ ' + c.rating : ''}</span>`}</div>
+    <p class="qs">${EMO[c.cat] || ''} ${esc(c.summary || c.en || c.text)}</p>
+    <div class="qm"><span class="ag">${esc(c.dept)}</span><span>▤ ${esc(c.catName)}</span><span>◎ ${esc(c.locality || c.wardName)}</span><span class="muted">${esc(c.city)} · ${esc(c.ward)}</span>${c.plus ? `<span class="clu">+${c.plus} reports</span>` : ''}${c.photo ? '<span>📷</span>' : ''}${c.location ? '<span>📍</span>' : ''}<span class="sp"></span><span class="muted">${esc(c.lang || '')} · ${esc(c.channel)}</span></div>
+  </article>`).join('') || '<p class="muted pad">Nothing matches these filters.</p>';
+}
+async function renderCp() {
+  const L = await fetch('/api/cpgrams').then(r => r.json());
+  $('cp').innerHTML = L.slice(0, 8).map(l => `<div class="cpl"><code>${l.kind === 'create' ? 'POST' : 'PATCH'}</code> ${esc(l.id)} → ${esc(l.cp)} <span class="muted">${esc(l.status)} · ${fmt(l.t)}</span></div>`).join('') || '<p class="muted">Calls appear here when complaints are created or updated.</p>';
+}
+async function openT(id, quiet) {
+  const c = await fetch('/api/tickets/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null);
+  if (!c) return;
+  openId = id;
+  const mx = 35;
+  const map = c.location ? `<a target="_blank" rel="noopener" href="https://maps.google.com/?q=${c.location.lat},${c.location.lng}">📍 Open pin in maps</a>` : '';
+  $('dpanel').innerHTML = `<button class="x" id="dclose" aria-label="Close">✕</button>
+  <h2>${esc(c.id)} <span class="pill ${c.pri}">${c.pri} · ${c.score}</span></h2>
+  <p class="muted">${EMO[c.cat]} ${esc(c.catName)}${c.sub && c.sub !== c.catName ? ' · ' + esc(c.sub) : ''} · via ${esc(c.channel)} · ${c.by === 'ai' ? 'AI triage' : 'rules triage'}${c.conf ? ' (' + Math.round(c.conf * 100) + '% conf.)' : ''}</p>
+  <p class="big">${esc(c.summary || c.en || c.text)}</p>
+  ${c.en && c.en !== c.text ? `<p class="small"><b>Original (${esc(c.lang)}):</b> ${esc(c.text)}</p>` : `<p class="small">${esc(c.text)}</p>`}
+  ${c.photo ? `<img class="ph" src="${esc(c.photo)}" alt="Citizen photo">` : ''}
+  ${c.imageCheck ? `<p class="small">📷 AI photo check: ${esc(c.imageCheck)}</p>` : ''}
+  <dl>
+    <dt>Where</dt><dd>${esc(c.city)}, ${esc(c.wardName)}${c.locality ? ' · ' + esc(c.locality) : ''} ${map}</dd>
+    <dt>Assigned to</dt><dd><span class="ag">${esc(c.dept)}</span> ${esc(c.unit || '')}<br>${esc(c.officerName)}, ${esc(c.officer)} <span class="muted">(${esc(c.officerId)})</span></dd>
+    <dt>SLA</dt><dd>${esc(c.slaText)} · ${c.slaH} h for ${c.pri}${c.esc ? ' · <b class="hot">escalated L' + c.esc + '</b>' : ''}</dd>
+    <dt>Citizen</dt><dd>${esc(c.name || '')} ${esc(c.phone || '')}${c.plus ? ' · 👥 ' + (c.plus + 1) + ' reports' : ''}${c.rating ? ' · ⭐ ' + c.rating + '/5' : ''}</dd>
+    <dt>CPGRAMS</dt><dd>${esc(c.cp)}</dd>
+  </dl>
+  ${c.action ? `<p class="tip">💡 Suggested first action: ${esc(c.action)}</p>` : ''}
+  <h3>Why this priority</h3>
+  <div class="brk">${Object.entries(c.brk || {}).map(([k, v]) => `<div><span>${esc(k)}</span><span class="hb"><i style="width:${v / mx * 100}%"></i></span><span>${v}</span></div>`).join('')}</div>
+  ${isOpen(c) ? `<h3>Officer actions</h3>
+    <div class="row">${c.status !== 'In progress' ? '<button class="pri" data-a="start">🚧 Start work</button>' : ''}<button data-a="resolve">✅ Mark resolved</button><button data-a="reassign">🔀 Reassign</button></div>
+    <div id="dform"></div>` : `<p><b>Resolved</b> ${fmt(c.resolvedAt)}</p>${c.closePhoto ? `<img class="ph" src="${esc(c.closePhoto)}" alt="Closure photo">` : ''}`}
+  <h3>Timeline</h3>
+  <ol class="tl">${c.history.map(h => `<li class="${h.esc ? 'hot' : ''}"><span class="muted small">${fmt(h.t)}</span><br>${esc(h.ev)}${h.photo ? `<br><img class="ph sm" src="${esc(h.photo)}" alt="">` : ''}</li>`).join('')}</ol>
+  <details><summary>CPGRAMS payload (mock)</summary><pre>${esc(JSON.stringify(c.cpgrams, null, 2))}</pre></details>`;
+  $('drawer').hidden = false;
+  $('dclose').onclick = closeT;
+}
+function closeT() { $('drawer').hidden = true; openId = null; }
+async function act(id, body) {
+  const r = await fetch('/api/tickets/' + encodeURIComponent(id) + '/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) alert((await r.json()).error);
+}
+const fileToData = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+$('dpanel').addEventListener('click', async e => {
+  const a = e.target.dataset.a; if (!a) return;
+  const c = T.find(x => x.id === openId); if (!c) return;
+  if (a === 'start') return act(c.id, { action: 'start' });
+  if (a === 'resolve') {
+    $('dform').innerHTML = `<label>Resolution note<input id="rnote" placeholder="e.g. Cover replaced, area cleaned"></label><label>Closure photo<input id="rph" type="file" accept="image/*"></label><button class="pri" id="rgo">Confirm resolved and notify citizen</button>`;
+    $('rgo').onclick = async () => { const f = $('rph').files[0]; await act(c.id, { action: 'resolve', note: $('rnote').value, photo: f ? await fileToData(f) : null }); };
+  }
+  if (a === 'reassign') {
+    $('dform').innerHTML = `<label>Send to<select id="rdept">${CFG.depts[c.city].map(d => `<option${d === c.dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label><button class="pri" id="rgo">Reassign</button>`;
+    $('rgo').onclick = () => act(c.id, { action: 'reassign', dept: $('rdept').value });
+  }
+});
+$('queue').addEventListener('click', e => { const tr = e.target.closest('[data-id]'); if (tr) openT(tr.dataset.id); });
+$('queue').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('[data-id]'); if (tr) openT(tr.dataset.id); } });
+$('fpri').onclick = e => { const b = e.target.closest('button'); if (!b) return; PRI = b.dataset.p; $('fpri').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); table(); };
+$('today').textContent = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeT(); });
+['fcity', 'fstat', 'fcat'].forEach(i => $(i).onchange = table);
+$('fq').oninput = table;
+if (new URLSearchParams(location.search).get('compact')) document.body.classList.add('compact');
+let pending = null;
+const es = new EventSource('/api/events');
+es.onmessage = () => { clearTimeout(pending); pending = setTimeout(load, 150); };
+es.onopen = () => $('live').classList.remove('off');
+es.onerror = () => $('live').classList.add('off');
+setInterval(load, 30e3);
+load();
+</script>
+</body>
+</html>

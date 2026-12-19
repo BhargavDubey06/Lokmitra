@@ -1,0 +1,27 @@
+// Sample complaints (made up) so the officer dashboard is not empty on first run. Same set as the web demo.
+// [city, channel, text, englishText, cat, sub, sev, hazards, sites, scope, ageHours, status, plusReports]
+export const SEED=[
+['Mumbai','WhatsApp','अंधेरी पश्चिम, लोखंडवाला सर्कलजवळ रस्त्यावर मोठा खड्डा आहे. काल रात्री दुचाकीस्वार पडला.','Big pothole on the road near Lokhandwala circle, Andheri West. A two-wheeler rider fell last night.','roads','Pothole',4,['accident risk'],[],'street',20,'In progress',3],
+['Mumbai','Web','No water supply in our building near Shivaji Park, Dadar for 3 days. Paying for tankers.',null,'water','No supply',4,[],[],'locality',30,'Assigned',5],
+['Mumbai','Voice','कुर्ला स्टेशन के पास गटर का ढक्कन खुला है, बच्चे इसी रास्ते से स्कूल जाते हैं।','Open manhole cover near Kurla station; children walk to school on this road.','drain','Open manhole',5,['open manhole'],['school','railway station'],'street',3,'Assigned',1],
+['Mumbai','Web','Garbage not collected for a week outside Ghatkopar East market. Stray dogs and smell.',null,'waste','Missed collection',3,[],[],'street',50,'Assigned',0],
+['Mumbai','1916 helpline','बोरिवली पूर्वेला रस्त्यावरील दिवे ३ दिवसांपासून बंद आहेत, रात्री महिलांना असुरक्षित वाटते.','Streetlights in Borivali East have been off for 3 days; women feel unsafe at night.','light','Streetlight outage',3,['women safety'],[],'street',80,'Assigned',2],
+['Mumbai','WhatsApp','मालाड में पेड़ की बड़ी डाल बिजली की तार पर गिरने वाली है।','In Malad a large tree branch is about to fall on power lines.','trees','Hazardous tree',4,['live wire'],[],'street',6,'Assigned',0],
+['Mumbai','Web','Sewage overflowing on the road in Chembur near the hospital gate.',null,'drain','Sewage overflow',4,['sewage overflow'],['hospital'],'street',26,'In progress',0],
+['Mumbai','Web','Dengue cases in our society in Mulund. Stagnant water at the construction site next door.',null,'health','Mosquito breeding',4,['disease outbreak'],[],'locality',12,'Assigned',1],
+['Mumbai','Web','वरळी नाक्यावर फुटपाथवर अनधिकृत स्टॉल्स, चालायला जागा नाही.','Unauthorised stalls on the footpath at Worli Naka; no space to walk.','encroach','Footpath encroachment',2,[],[],'street',100,'Assigned',0],
+['Mumbai','Web','Water pipeline burst near Powai lake road, water wasting since morning.',null,'water','Pipeline burst',4,[],[],'street',5,'Assigned',2],
+['Mumbai','WhatsApp','Potholes all along SV Road in Goregaon, traffic jam every evening.',null,'roads','Potholes',3,[],[],'area',140,'Resolved',1],
+['Mumbai','Web','बांद्रा वेस्ट में कचरा गाड़ी रोज़ नहीं आती।','The garbage van does not come daily in Bandra West.','waste','Missed collection',2,[],[],'street',200,'Resolved',0],
+['Mumbai','Voice','भांडुपमध्ये पावसाचे पाणी साचले आहे, गटार तुंबले आहे.','Rainwater has collected in Bhandup; the drain is choked.','drain','Waterlogging',3,['flooding'],[],'locality',40,'Assigned',0],
+['Mumbai','Web','Frequent power cuts in Colaba near Sassoon Dock, 4 to 5 times a day.',null,'light','Power outage',3,[],[],'locality',10,'Assigned',0],
+['Pune','WhatsApp','कोथरूडमध्ये कर्वे रोडवर पाण्याची पाइपलाइन फुटली आहे.','A water pipeline has burst on Karve Road in Kothrud.','water','Pipeline burst',4,[],[],'street',8,'In progress',2],
+['Pune','Web','Huge pothole at the Hadapsar flyover entrance, accidents every day.',null,'roads','Pothole',5,['accident risk'],[],'street',30,'Assigned',4],
+['Pune','Web','औंधमध्ये कचरा वेळेवर उचलला जात नाही, दुर्गंधी पसरली आहे.','Garbage is not lifted on time in Aundh; a foul smell is spreading.','waste','Missed collection',3,[],[],'street',60,'Assigned',0],
+['Pune','1916 helpline','कात्रज में स्ट्रीट लाइट बंद है, रात को अंधेरा रहता है।','Streetlight not working in Katraj; it stays dark at night.','light','Streetlight outage',2,[],[],'street',20,'Assigned',0],
+['Pune','Web','Sewage line choked in Kasba Peth, dirty water entering homes.',null,'drain','Sewage overflow',4,['sewage overflow'],[],'locality',15,'Assigned',1],
+['Pune','Web','Illegal hoardings and shop extensions blocking the footpath on Viman Nagar road.',null,'encroach','Footpath encroachment',2,[],[],'street',90,'In progress',0],
+['Pune','WhatsApp','शिवाजीनगर शाळेजवळ झाड पडले आहे, रस्ता बंद.','A tree has fallen near a school in Shivajinagar; the road is blocked.','trees','Fallen tree',4,['road blocked'],['school'],'street',2,'Assigned',0],
+['Pune','Web','Mosquito menace in Kondhwa, no fogging done this month.',null,'health','Mosquito breeding',2,[],[],'locality',72,'Assigned',0],
+['Pune','Web','Low water pressure in Baner since last week.',null,'water','Low pressure',2,[],[],'locality',160,'Resolved',0],
+['Pune','Web','वारजे परिसरात रस्त्यावर खूप खड्डे आहेत.','There are many potholes on the roads in the Warje area.','roads','Potholes',3,[],[],'area',48,'Assigned',0]];

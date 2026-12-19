@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LokMitra · WhatsApp bot simulator</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="sim">
+<header class="top lm">
+  <div class="brand"><img src="/logo.png" alt="" class="logo"><b>LokMitra</b><span class="sub">WhatsApp complaint bot · live simulator</span></div>
+  <div class="row"><span id="chips"></span><a class="chip link" href="/dashboard.html" target="_blank">Open dashboard ↗</a><button id="reset" class="ghost small">Reset demo</button></div>
+</header>
+<main class="stage">
+  <section class="col">
+    <div class="who"><b>Citizen</b>
+      <select id="citizen" aria-label="Citizen phone">
+        <option value="+919820012345|Asha">Asha · +91 98200 12345</option>
+        <option value="+919822054321|Rahul">Rahul · +91 98220 54321</option>
+        <option value="+919767011122|Meera">Meera · +91 97670 11122</option>
+      </select>
+    </div>
+    <div class="scen" id="scen"></div>
+    <div class="phone" id="pc"></div>
+  </section>
+  <section class="col">
+    <div class="who"><b>Ward officer</b> <span class="muted small" id="offno"></span></div>
+    <div class="scen"><button data-o="hi">📋 My queue</button><span class="muted small">New complaints, escalations and reopenings arrive here.</span></div>
+    <div class="phone" id="po"></div>
+  </section>
+  <section class="col dashcol">
+    <div class="who"><b>Live dashboard</b></div>
+    <iframe src="/dashboard.html?compact=1" title="Officer dashboard"></iframe>
+  </section>
+</main>
+<template id="phoneTpl">
+  <div class="ph-head"><div class="av"><img src="/logo.png" alt=""></div><div><b>LokMitra</b><br><span class="small">BMC · PMC civic desk</span></div></div>
+  <div class="msgs" aria-live="polite"></div>
+  <div class="pins" hidden></div>
+  <form class="composer">
+    <label class="ib" title="Attach photo">📷<input type="file" accept="image/*" hidden></label>
+    <button type="button" class="ib pinb" title="Share location">📍</button>
+    <input class="tx" placeholder="Type a message" autocomplete="off">
+    <button class="send" aria-label="Send">➤</button>
+  </form>
+  <div class="att" hidden></div>
+</template>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// WhatsApp-style formatting: *bold* _italic_ and links
+const fmtMsg = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_/g, '$1<i>$2</i>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
+const time = t => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const PINS = [
+  ['Dadar station, Ranade Rd', 19.0186, 72.8424], ['Lokhandwala Circle, Andheri W', 19.1365, 72.8275], ['Kurla station', 19.0656, 72.8794],
+  ['Karve Rd, Kothrud (Pune)', 18.5074, 73.8077], ['Hadapsar flyover (Pune)', 18.5089, 73.9260], ['Connaught Place, Delhi (outside)', 28.6315, 77.2167]
+];
+
+function Phone(root, getId) {
+  root.appendChild($('phoneTpl').content.cloneNode(true));
+  const msgs = root.querySelector('.msgs'), tx = root.querySelector('.tx'), file = root.querySelector('input[type=file]'), att = root.querySelector('.att'), pins = root.querySelector('.pins');
+  let es = null, img = null, typing = null;
+  const scroll = () => { msgs.scrollTop = msgs.scrollHeight; };
+  function add(m) {
+    msgs.querySelector('.empty')?.remove();
+    if (m.dir === 'in' && typing) { typing.remove(); typing = null; }
+    msgs.querySelectorAll('.opts').forEach(o => o.classList.add('old'));
+    const b = document.createElement('div');
+    b.className = 'b ' + (m.dir === 'in' ? 'in' : 'out');
+    b.innerHTML = (m.image ? `<img src="${esc(m.image)}" alt="">` : '') +
+      (m.location ? `<div class="loc">📍 <b>${esc(m.location.label || 'Location')}</b><br><span class="small">${(+m.location.lat).toFixed(4)}, ${(+m.location.lng).toFixed(4)}</span></div>` : '') +
+      (m.text ? `<div>${fmtMsg(m.text)}</div>` : '') + `<span class="tm">${time(m.t)}${m.dir === 'out' ? ' ✓✓' : ''}</span>`;
+    msgs.appendChild(b);
+    if (m.options?.length) {
+      const o = document.createElement('div'); o.className = 'opts';
+      o.innerHTML = m.options.map(x => `<button type="button" data-id="${esc(x.id)}">${esc(x.title)}</button>`).join('');
+      o.onclick = e => { const btn = e.target.closest('button'); if (btn && !o.classList.contains('old')) send({ optionId: btn.dataset.id, optionTitle: btn.textContent }); };
+      msgs.appendChild(o);
+    }
+    if (m.dir === 'out') { typing = document.createElement('div'); typing.className = 'b in typing'; typing.innerHTML = '<span></span><span></span><span></span>'; msgs.appendChild(typing); }
+    scroll();
+  }
+  async function send(body) {
+    const [from, name] = getId();
+    const r = await fetch('/api/sim/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, name, ...body }) });
+    if (!r.ok) alert((await r.json()).error || 'Send failed');
+  }
+  function connect() {
+    es?.close(); msgs.innerHTML = '<p class="empty">Say <b>hi</b>, or just describe a problem and attach a photo 📷 or a location pin 📍.</p>'; typing = null;
+    es = new EventSource('/api/sim/stream?phone=' + encodeURIComponent(getId()[0]));
+    es.onmessage = e => add(JSON.parse(e.data));
+  }
+  root.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    const text = tx.value.trim();
+    if (!text && !img) return;
+    tx.value = ''; const image = img; img = null; att.hidden = true;
+    await send({ text, image });
+  };
+  file.onchange = () => {
+    const f = file.files[0]; if (!f) return;
+    // downscale to keep uploads small, like WhatsApp does
+    const im = new Image(); im.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      img = c.toDataURL('image/jpeg', 0.85); att.hidden = false;
+      att.innerHTML = `<img src="${img}" alt=""><span>Photo attached. Add a caption and send.</span><button type="button" class="ghost small">✕</button>`;
+      att.querySelector('button').onclick = () => { img = null; att.hidden = true; };
+      tx.focus();
+    };
+    im.src = URL.createObjectURL(f); file.value = '';
+  };
+  pins.innerHTML = PINS.map((p, i) => `<button type="button" data-i="${i}">📍 ${esc(p[0])}</button>`).join('') + '<button type="button" data-i="me">📡 My current location</button>';
+  root.querySelector('.pinb').onclick = () => { pins.hidden = !pins.hidden; };
+  pins.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; pins.hidden = true;
+    if (b.dataset.i === 'me') return navigator.geolocation?.getCurrentPosition(p => send({ location: { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Current location' } }), () => alert('Location permission denied'));
+    const p = PINS[+b.dataset.i]; send({ location: { lat: p[1], lng: p[2], label: p[0] } });
+  };
+  return { connect, send };
+}
+
+const citizenId = () => $('citizen').value.split('|');
+let officerNo = '+919000000001';
+const C = Phone($('pc'), citizenId), O = Phone($('po'), () => [officerNo, 'Officer']);
+$('citizen').onchange = () => C.connect();
+
+const SCEN = [
+  ['मराठी: open manhole, Dadar', { text: 'दादर स्टेशनजवळ रानडे रोडवर गटाराचे झाकण उघडे आहे, शाळेची मुले इथून जातात. कृपया लवकर बंद करा.' }],
+  ['हिंदी: no water, Kothrud', { text: 'कोथरूड में दो दिन से पानी नहीं आ रहा, पूरी सोसायटी परेशान है।' }],
+  ['English: pothole + pin', { text: 'Deep pothole at the junction, bikes keep skidding at night' }],
+  ['Menu', { text: 'hi' }], ['Track LM-M-1001', { text: 'LM-M-1001' }]
+];
+$('scen').innerHTML = SCEN.map((s, i) => `<button data-s="${i}">${esc(s[0])}</button>`).join('');
+$('scen').onclick = e => { const b = e.target.closest('button'); if (b) C.send(SCEN[+b.dataset.s][1]); };
+document.querySelector('[data-o]').onclick = () => O.send({ text: 'hi' });
+
+$('reset').onclick = async () => {
+  if (!confirm('Reset all complaints and chats to the demo starting point?')) return;
+  await fetch('/api/admin/reset', { method: 'POST' }); C.connect(); O.connect();
+  document.querySelector('iframe').contentWindow.location.reload();
+};
+
+fetch('/api/config').then(r => r.json()).then(cfg => {
+  officerNo = cfg.officerPhone; $('offno').textContent = officerNo;
+  $('chips').innerHTML = `<span class="chip">${cfg.ai ? 'AI: Claude' : 'AI: offline rules'}</span>` +
+    `<span class="chip ${cfg.twilio || cfg.meta ? '' : 'off'}">WhatsApp: ${cfg.twilio ? 'Twilio' : cfg.meta ? 'Cloud API' : 'simulator only'}</span>` +
+    (cfg.slaHourMs < 3600e3 ? `<span class="chip">⏩ 1 SLA hour = ${cfg.slaHourMs / 1000}s</span>` : '');
+  C.connect(); O.connect();
+});
+</script>
+</body>
+</html>
